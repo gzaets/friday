@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+# friday: open the Friday workspace for a project.
+#
+#   ┌──────────────────────────────┬───────────────┐
+#   │ Neovim (file tree + editor)  │ Claude Code   │
+#   ├──────────────────────────────┴───────────────┤
+#   │ terminal                                     │
+#   └──────────────────────────────────────────────┘
+#
+# Plus a hidden window running friday-bridge.
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: friday [options] [project-dir]
+
+Opens (or reattaches to) the Friday workspace for project-dir (default: .).
+
+Options:
+  -i, --ide-only just the file tree, editor and terminal: no Claude pane
+                 (a separate session; combine with -k, -d as usual)
+  -d, --detach   create the session but don't attach to it
+  -k, --kill     shut down this project's Friday session
+  -l, --log      show this project's Bridge log
+      --list     list every running Friday session
+  -h, --help     show this help
+
+Inside Friday:
+  Ctrl-b d       detach: leave Friday running, come back with `friday`
+  Ctrl-b q       shut this project's Friday down (same as --kill)
+EOF
+}
+
+agent_width=30% # Claude's pane, of the window width
+
+FRIDAY_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+
+# A private tmux server. FRIDAY_TMUX_SOCKET picks another (for tests).
+socket="${FRIDAY_TMUX_SOCKET:-friday}"
+tmux_conf="$FRIDAY_ROOT/tmux/friday.tmux.conf"
+t() { tmux -L "$socket" -f "$tmux_conf" "$@"; }
+
+action=open
+detach=0
+editor_only=0
+project_dir="."
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -i|--ide-only) editor_only=1 ;;
+        -d|--detach) detach=1 ;;
+        -k|--kill) action=kill ;;
+        -l|--log) action=log ;;
+        --list) action=list ;;
+        -h|--help) usage; exit 0 ;;
+        -*) echo "friday: unknown option: $1" >&2; usage >&2; exit 2 ;;
+        *) project_dir="$1" ;;
+    esac
+    shift
+done
+
+for cmd in tmux nvim; do
+    command -v "$cmd" >/dev/null || { echo "friday: '$cmd' is not installed" >&2; exit 1; }
+done
+
+if [[ $action == list ]]; then
+    t list-sessions -F '#{session_name}  #{session_path}#{?session_attached,  (attached),}' 2>/dev/null \
+        || echo "friday: no sessions running"
+    exit 0
+fi
+
+project_dir="$(cd "$project_dir" && pwd)"
+
+# Folder name + path hash, so ~/a/app and ~/b/app differ. tmux forbids '.' and ':'.
+name="$(printf '%s' "$(basename "$project_dir")" | tr -c 'A-Za-z0-9_-' '_')"
+hash="$(printf '%s' "$project_dir" | sha1sum | cut -c1-6)"
+session="$name-$hash"
+mode_flag=""
+if [[ $editor_only -eq 1 ]]; then
+    session="$name-$hash-i" # can run next to the full session
+    mode_flag="-i "
+fi
+
+runtime_dir="${XDG_RUNTIME_DIR:-/tmp/friday-$(id -u)}/friday"
+mkdir -p -m 700 "$runtime_dir"
+ready_file="$runtime_dir/$session.port"
+log_file="$runtime_dir/$session.log"
+editor_socket="$runtime_dir/$hash.sock" # short: socket paths max out at 108 bytes
+
+case $action in
+    kill)
+        # SIGHUP makes the Bridge delete its lock file.
+        t kill-session -t "=$session" 2>/dev/null && echo "friday: closed $session" \
+            || echo "friday: no session for $project_dir"
+        rm -f "$ready_file"
+        exit 0
+        ;;
+    log)
+        [[ -f $log_file ]] && cat "$log_file" || echo "friday: no Bridge log for $project_dir"
+        exit 0
+        ;;
+esac
+
+# NVIM_APPNAME=friday reads ~/.config/friday: point it at this repo.
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+link="$config_home/friday"
+if [[ ! -e $link && ! -L $link ]]; then
+    mkdir -p "$config_home"
+    ln -s "$FRIDAY_ROOT/nvim" "$link"
+    echo "friday: linked $link -> $FRIDAY_ROOT/nvim"
+elif [[ "$(readlink -f "$link")" != "$FRIDAY_ROOT/nvim" ]]; then
+    echo "friday: $link exists but is not Friday's config ($FRIDAY_ROOT/nvim)" >&2
+    exit 1
+fi
+
+# Claude Code reads custom themes only from its own folder.
+claude_themes="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/themes"
+theme_link="$claude_themes/friday.json"
+if [[ ! -e $theme_link && ! -L $theme_link ]]; then
+    mkdir -p "$claude_themes"
+    ln -s "$FRIDAY_ROOT/claude/themes/friday.json" "$theme_link"
+    echo "friday: linked $theme_link -> $FRIDAY_ROOT/claude/themes/friday.json"
+fi
+
+if [[ $editor_only -eq 0 ]]; then
+    bridge=""
+    for candidate in "$FRIDAY_ROOT/build/release/bridge/friday-bridge" \
+                     "$FRIDAY_ROOT/build/debug/bridge/friday-bridge"; do
+        if [[ -x $candidate ]]; then bridge="$candidate"; break; fi
+    done
+    if [[ -z $bridge ]]; then
+        echo "friday: the Bridge isn't built yet. Build it with:" >&2
+        echo "  cd $FRIDAY_ROOT && cmake --preset release && cmake --build --preset release" >&2
+        exit 1
+    fi
+fi
+
+# Creates the session around the editor pane; prints its id. Args: tmux options.
+open_editor() {
+    local cols=200 lines=50 # detached sessions need a size to lay out against
+    if [[ -t 1 ]]; then cols="$(tput cols)"; lines="$(tput lines)"; fi
+    t new-session -d -P -F '#{pane_id}' -s "$session" -n friday -c "$project_dir" \
+        -x "$cols" -y "$lines" -e NVIM_APPNAME=friday "$@" -- "$FRIDAY_ROOT/bin/friday-editor"
+}
+
+# Bottom pane under $1: htop, then your shell.
+open_terminal() {
+    t split-window -v -l 25% -P -F '#{pane_id}' -t "$1" -c "$project_dir" -- \
+        bash -c 'if command -v htop >/dev/null; then htop; fi; exec "${SHELL:-bash}" -l'
+}
+
+# Claude's pane right of the editor $1. The rest: tmux options and command.
+open_agent() {
+    local editor="$1"
+    shift
+    t split-window -h -l "$agent_width" -P -F '#{pane_id}' -t "$editor" -c "$project_dir" \
+        -e "FRIDAY_ROOT=$FRIDAY_ROOT" "$@"
+}
+
+# Title bars, then focus the editor. Args: editor terminal [agent].
+label_panes() {
+    t set-option -p -t "$1" @friday_label "EDITOR"
+    t set-option -p -t "$2" @friday_label "TERMINAL"
+    if [[ -n ${3:-} ]]; then t set-option -p -t "$3" @friday_label "󰚩 F.R.I.D.A.Y."; fi
+    t select-pane -t "$1"
+}
+
+start_editor_only_session() {
+    local editor
+    editor="$(open_editor)" # no FRIDAY_BRIDGE_SOCKET: friday.nvim stays off
+    label_panes "$editor" "$(open_terminal "$editor")"
+}
+
+start_session() {
+    local editor terminal agent
+    editor="$(open_editor -e "FRIDAY_BRIDGE_SOCKET=$editor_socket")" # retries until the Bridge is up
+
+    # Inside the session, so it gets SIGHUP when the session ends.
+    rm -f "$ready_file"
+    t new-window -d -n bridge -t "$session" -c "$project_dir" -e "FRIDAY_LOG=$log_file" -- \
+        bash -c 'exec "$@" 2>>"$FRIDAY_LOG"' friday-bridge \
+        "$bridge" --workspace "$project_dir" --ready-file "$ready_file" \
+        --editor-socket "$editor_socket"
+
+    local port="" i
+    for i in $(seq 50); do # up to 5 s
+        if [[ -s $ready_file ]]; then port="$(<"$ready_file")"; break; fi
+        sleep 0.1
+    done
+
+    terminal="$(open_terminal "$editor")"
+
+    # Without TMUX, Claude Code keeps truecolor instead of 256 colors.
+    local no_tmux=(env -u TMUX -u TMUX_PANE)
+    local claude_args=(--settings "$FRIDAY_ROOT/claude/settings.json")
+    if [[ -s $FRIDAY_ROOT/persona/friday.md ]]; then
+        claude_args+=(--append-system-prompt "$(<"$FRIDAY_ROOT/persona/friday.md")")
+    fi
+    if ! command -v claude >/dev/null; then
+        agent="$(open_agent "$editor" -- bash -c \
+            'echo "Claude Code is not installed: https://docs.claude.com/en/docs/claude-code"; exec "${SHELL:-bash}"')"
+    elif [[ -z $port ]]; then
+        agent="$(open_agent "$editor" -- bash -c \
+            'echo "friday: the Bridge did not start (see: friday --log). Running Claude Code without it."; exec "$@"' \
+            claude "${no_tmux[@]}" claude "${claude_args[@]}")"
+    else
+        # These make Claude Code connect to the Bridge.
+        agent="$(open_agent "$editor" -e "CLAUDE_CODE_SSE_PORT=$port" -e ENABLE_IDE_INTEGRATION=true \
+            -e FORCE_CODE_TERMINAL=true -- "${no_tmux[@]}" claude "${claude_args[@]}")"
+    fi
+    t set-option -t "$session" @friday_agent_pane "$agent" # for Neovim's send keys
+    label_panes "$editor" "$terminal" "$agent"
+}
+
+if ! t has-session -t "=$session" 2>/dev/null; then
+    if [[ $editor_only -eq 1 ]]; then
+        start_editor_only_session
+    else
+        start_session
+    fi
+else
+    t source-file "$tmux_conf" # the server may have an older config
+fi
+
+if [[ $detach -eq 1 ]]; then
+    echo "friday: session $session is running (attach with: friday $mode_flag$project_dir)"
+elif [[ -n ${TMUX:-} ]]; then
+    echo "friday: run this outside tmux, or attach with: tmux -L $socket attach -t $session" >&2
+    exit 1
+else
+    exec tmux -L "$socket" attach -t "=$session:friday"
+fi

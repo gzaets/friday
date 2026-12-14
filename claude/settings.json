@@ -1,0 +1,22 @@
+{
+  "theme": "custom:friday",
+  "spinnerVerbs": {
+    "mode": "replace",
+    "verbs": [
+      "Analyzing",
+      "Calibrating",
+      "Cross-referencing",
+      "Running diagnostics",
+      "Scanning",
+      "Synthesizing",
+      "Triangulating",
+      "Rerouting power",
+      "Compiling a plan",
+      "Checking the schematics"
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "\"$FRIDAY_ROOT/claude/statusline\""
+  }
+}

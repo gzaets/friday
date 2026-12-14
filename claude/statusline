@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Claude Code's status line: session JSON in, "󰚩 F.R.I.D.A.Y. · model · context 12%" out.
+exec python3 -I -c '
+import json, sys
+try:
+    data = json.load(sys.stdin)
+except ValueError:
+    data = {}
+model = (data.get("model") or {}).get("display_name") or "?"
+used = (data.get("context_window") or {}).get("used_percentage")
+orange, grey, reset = "\033[1;38;2;254;128;25m", "\033[38;2;146;131;116m", "\033[0m"
+parts = [orange + "\U000f06a9 F.R.I.D.A.Y." + reset, model]
+if used is not None:
+    parts.append("context %d%%" % used)
+print((grey + " · " + reset).join(parts))
+'

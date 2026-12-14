@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# friday-editor: restarts Neovim whenever it exits. Ctrl-b q closes Friday.
+
+# 3 exits within 2 s each: something is broken, so stop restarting.
+quick_exits=0
+while true; do
+    started=$SECONDS
+    nvim "$@"
+    if (( SECONDS - started < 2 )); then
+        quick_exits=$((quick_exits + 1))
+    else
+        quick_exits=0
+    fi
+    if (( quick_exits >= 3 )); then
+        echo "friday: Neovim keeps exiting right after it starts, so it won't be restarted."
+        echo "Run 'nvim' here to see what's wrong."
+        exec "${SHELL:-bash}" -l
+    fi
+    set -- # only the first Neovim opens the given files
+done
