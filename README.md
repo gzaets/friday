@@ -1,6 +1,6 @@
 # Friday
 
-A terminal editor for pair programming with Claude Code, styled after F.R.I.D.A.Y., Iron Man's AI assistant.
+A terminal editor for pair programming with Claude Code, styled after F.R.I.D.A.Y., Tony Stark's second AI assistant.
 
 ```
 ┌──────────────────────────────┬───────────────┐
