@@ -7,28 +7,11 @@ local function warn(message)
   vim.notify("Friday: " .. message, vim.log.levels.WARN)
 end
 
--- bin/friday stores Claude's pane id in the session option @friday_agent_pane.
-local function agent_pane()
-  if not vim.env.TMUX or not vim.env.TMUX_PANE then
-    return nil, "Neovim isn't running inside Friday's tmux"
-  end
-  local result = vim
-    .system({ "tmux", "show-options", "-qv", "-t", vim.env.TMUX_PANE, "@friday_agent_pane" }, { text = true })
-    :wait()
-  local pane = vim.trim(result.stdout or "")
-  if result.code ~= 0 or pane == "" then
-    return nil, "this session has no Claude pane"
-  end
-  return pane
-end
-
+-- Brings Claude's pane back if hidden.
 function M.focus_agent()
-  local pane, err = agent_pane()
-  if not pane then
-    warn("can't jump to Claude: " .. err)
-    return
+  if not require("friday.layout").run("show", "agent") then
+    warn("can't jump to Claude: Neovim isn't running inside Friday's tmux")
   end
-  vim.system({ "tmux", "select-pane", "-t", pane }):wait()
 end
 
 -- Sends the current file, with `lines` = { lineStart, lineEnd } or nil for all of it.

@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# friday-layout: hide, show and size Friday's panes. Run by tmux keys and bin/friday.
+#
+#   friday-layout SOCKET toggle|show|reveal PART TARGET   PART: tree editor agent terminal
+#   friday-layout SOCKET start|rescale|reset TARGET        TARGET: any pane or window of the session
+#
+# Hidden panes wait in background windows, still running. Prints nothing: tmux would show it.
+set -uo pipefail
+exec >/dev/null 2>&1
+
+socket="${1:-}" action="${2:-}"
+shift 2 || exit 0
+part=""
+if [[ $action == toggle || $action == show || $action == reveal ]]; then part="${1:-}"; shift; fi
+target="${1:-}"
+
+t() { tmux -S "$socket" "$@"; }
+session="$(t display -p -t "$target" '#{session_name}')" || exit 0
+main="=$session:friday"
+main_id="$(t display -p -t "$main" '#{window_id}')" || exit 0
+
+say() { t display-message -t "$main" "Friday: $1"; }
+option() { t show -qv -t "$session" "$1"; }
+global() { t show -gqv "$1"; }
+
+# The pane id for editor/agent/terminal, if that pane still exists.
+# (display -t on a closed pane prints nothing yet succeeds, so look it up.
+# Not grep -q: it would stop reading, and pipefail would count tmux's broken pipe.)
+pane() {
+    local id
+    id="$(option "@friday_$1_pane")"
+    [[ -n $id ]] && t list-panes -a -F '#{pane_id}' | grep -x -- "$id"
+}
+
+visible() { [[ "$(t display -p -t "$1" '#{window_id}')" == "$main_id" ]]; }
+
+# The pane id if it's in the main window.
+shown() {
+    local id
+    id="$(pane "$1")" && visible "$id" && echo "$id"
+}
+
+rescale() {
+    local editor agent terminal
+    editor="$(shown editor)" agent="$(shown agent)" terminal="$(shown terminal)"
+    if [[ -n $editor && -n $agent ]]; then t resize-pane -t "$agent" -x "$(global @friday_agent_width)"; fi
+    if [[ -n $terminal && ( -n $editor || -n $agent ) ]]; then
+        t resize-pane -t "$terminal" -y "$(global @friday_terminal_height)"
+    fi
+}
+
+new_terminal() {
+    local id
+    id="$(t split-window -v -f -l "$(global @friday_terminal_height)" -P -F '#{pane_id}' -t "$main" \
+        -c "$(t display -p -t "$main" '#{session_path}')" -- \
+        bash -c 'if command -v htop >/dev/null; then htop; fi; exec "${SHELL:-bash}" -l')"
+    t set-option -t "$session" @friday_terminal_pane "$id"
+    t set-option -p -t "$id" @friday_label "TERMINAL"
+    echo "$id"
+}
+
+hide() {
+    if (( $(t display -p -t "$main" '#{window_panes}') <= 1 )); then
+        say "that's the last pane"
+        return 1
+    fi
+    t break-pane -d -s "$1" -n hidden
+}
+
+# Puts a hidden part back where it belongs; prints its pane id.
+bring_back() {
+    local id editor agent terminal
+    id="$(pane "$1")"
+    if [[ -z $id ]]; then
+        case $1 in
+            terminal) new_terminal; return ;;
+            agent) if [[ -z $(option @friday_agent_pane) ]]; then say "no Claude in editor-only mode"
+                   else say "Claude's pane has closed; restart Friday to get it back"; fi ;;
+            editor) say "the editor pane has closed; restart Friday to get it back" ;;
+        esac
+        return 1
+    fi
+    if ! visible "$id"; then
+        editor="$(shown editor)" agent="$(shown agent)" terminal="$(shown terminal)"
+        case $1 in
+            editor)
+                if [[ -n $agent ]]; then t join-pane -d -h -b -s "$id" -t "$agent"
+                else t join-pane -d -v -b -f -s "$id" -t "$terminal"; fi ;;
+            agent)
+                if [[ -n $editor ]]; then t join-pane -d -h -s "$id" -t "$editor"
+                else t join-pane -d -v -b -f -s "$id" -t "$terminal"; fi ;;
+            terminal) t join-pane -d -v -f -s "$id" -t "$main" ;;
+        esac
+        rescale
+    fi
+    echo "$id"
+}
+
+# Alt+1: the file tree lives in Neovim. A hidden editor comes back with the tree open.
+tree() {
+    local id open_only=0 nvim_socket
+    id="$(pane editor)" || { bring_back editor; return; }
+    if ! visible "$id"; then
+        bring_back editor >/dev/null || return
+        open_only=1
+    fi
+    t select-pane -t "$id"
+    nvim_socket="$(option @friday_nvim_socket)"
+    [[ -S $nvim_socket ]] && timeout 2 nvim --server "$nvim_socket" \
+        --remote-expr "v:lua.require'friday.layout'.toggle_tree($open_only)"
+}
+
+case $action in
+    toggle)
+        if [[ $part == tree ]]; then tree
+        elif id="$(shown "$part")"; then hide "$id"; rescale
+        elif id="$(bring_back "$part")"; then t select-pane -t "$id"; fi ;;
+    show)
+        if [[ $part == tree ]]; then tree
+        elif id="$(bring_back "$part")"; then t select-pane -t "$id"; fi ;;
+    reveal) bring_back "$part" ;;
+    start)
+        [[ -n $(pane terminal) ]] || new_terminal
+        # Small screens start with just the editor.
+        if (( $(t display -p -t "$main" '#{window_width}') < $(global @friday_small_screen) )); then
+            for name in agent terminal; do id="$(shown "$name")" && hide "$id"; done
+        fi
+        rescale ;;
+    rescale) rescale ;;
+    reset)
+        for name in editor agent; do [[ -n $(pane "$name") ]] && bring_back "$name"; done
+        bring_back terminal # a fresh one if it was closed
+        rescale
+        id="$(pane editor)" && t select-pane -t "$id" ;;
+esac
+exit 0

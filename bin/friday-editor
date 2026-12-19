@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # friday-editor: restarts Neovim whenever it exits. Ctrl-b q closes Friday.
 
+# A server socket lets Alt+1 reach Neovim (bin/friday-layout).
+listen=()
+if [[ -n ${FRIDAY_NVIM_SOCKET:-} ]]; then listen=(--listen "$FRIDAY_NVIM_SOCKET"); fi
+
 # 3 exits within 2 s each: something is broken, so stop restarting.
 quick_exits=0
 while true; do
     started=$SECONDS
-    nvim "$@"
+    if [[ -n ${FRIDAY_NVIM_SOCKET:-} ]]; then rm -f "$FRIDAY_NVIM_SOCKET"; fi # left by a crash
+    nvim "${listen[@]}" "$@"
     if (( SECONDS - started < 2 )); then
         quick_exits=$((quick_exits + 1))
     else

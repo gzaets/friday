@@ -36,6 +36,9 @@ Friday uses its own tmux server and Neovim config (`~/.config/friday`, linked to
 | Key | |
 |---|---|
 | `Alt+h/j/k/l` | move between panes |
+| `Alt+1` / `2` / `3` / `4` | hide or bring back the file tree / editor / Claude / terminal (hidden panes keep running) |
+| `Alt+=` | bring every pane back at default sizes |
+| `Alt+Shift+h/j/k/l` | resize the current pane (or drag a border with the mouse) |
 | `Ctrl-b d` | detach; `friday` brings it back |
 | `Ctrl-b q` | shut down |
 | `Space a s` | send the selection or current line to Claude |
@@ -43,6 +46,9 @@ Friday uses its own tmux server and Neovim config (`~/.config/friday`, linked to
 | `Space a a` | jump to Claude's pane |
 | `:w` / `Space a d` | accept / reject a proposed edit |
 | `Ctrl+Space` | show completions (nothing pops up on its own) |
+| `K` / `Ctrl+k` | docs for the name under the cursor / the call you're typing |
+
+Panes keep their proportions when the window resizes; windows under 120 columns start with just the editor. Change the sizes in [tmux/friday.tmux.conf](tmux/friday.tmux.conf).
 
 Reviews need Claude in its default "manual" permission mode (`Shift+Tab` in Claude's pane cycles modes). Friday's personality is in [persona/friday.md](persona/friday.md).
 

@@ -26,12 +26,11 @@ Options:
   -h, --help     show this help
 
 Inside Friday:
+  Alt+1/2/3/4    hide or bring back the file tree / editor / Claude / terminal
   Ctrl-b d       detach: leave Friday running, come back with `friday`
   Ctrl-b q       shut this project's Friday down (same as --kill)
 EOF
 }
-
-agent_width=30% # Claude's pane, of the window width
 
 FRIDAY_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 
@@ -73,25 +72,25 @@ project_dir="$(cd "$project_dir" && pwd)"
 # Folder name + path hash, so ~/a/app and ~/b/app differ. tmux forbids '.' and ':'.
 name="$(printf '%s' "$(basename "$project_dir")" | tr -c 'A-Za-z0-9_-' '_')"
 hash="$(printf '%s' "$project_dir" | sha1sum | cut -c1-6)"
-session="$name-$hash"
-mode_flag=""
+suffix="" mode_flag=""
 if [[ $editor_only -eq 1 ]]; then
-    session="$name-$hash-i" # can run next to the full session
-    mode_flag="-i "
+    suffix="-i" mode_flag="-i " # a separate session, next to the full one
 fi
+session="$name-$hash$suffix"
 
 runtime_dir="${XDG_RUNTIME_DIR:-/tmp/friday-$(id -u)}/friday"
 mkdir -p -m 700 "$runtime_dir"
 ready_file="$runtime_dir/$session.port"
 log_file="$runtime_dir/$session.log"
 editor_socket="$runtime_dir/$hash.sock" # short: socket paths max out at 108 bytes
+nvim_socket="$runtime_dir/$hash$suffix-nvim.sock"
 
 case $action in
     kill)
         # SIGHUP makes the Bridge delete its lock file.
         t kill-session -t "=$session" 2>/dev/null && echo "friday: closed $session" \
             || echo "friday: no session for $project_dir"
-        rm -f "$ready_file"
+        rm -f "$ready_file" "$nvim_socket"
         exit 0
         ;;
     log)
@@ -139,39 +138,40 @@ open_editor() {
     local cols=200 lines=50 # detached sessions need a size to lay out against
     if [[ -t 1 ]]; then cols="$(tput cols)"; lines="$(tput lines)"; fi
     t new-session -d -P -F '#{pane_id}' -s "$session" -n friday -c "$project_dir" \
-        -x "$cols" -y "$lines" -e NVIM_APPNAME=friday "$@" -- "$FRIDAY_ROOT/bin/friday-editor"
+        -x "$cols" -y "$lines" -e NVIM_APPNAME=friday -e "FRIDAY_ROOT=$FRIDAY_ROOT" \
+        -e "FRIDAY_NVIM_SOCKET=$nvim_socket" "$@" -- "$FRIDAY_ROOT/bin/friday-editor"
+    t set-option -g @friday_root "$FRIDAY_ROOT" # for the Alt keys in friday.tmux.conf
 }
 
-# Bottom pane under $1: htop, then your shell.
-open_terminal() {
-    t split-window -v -l 25% -P -F '#{pane_id}' -t "$1" -c "$project_dir" -- \
-        bash -c 'if command -v htop >/dev/null; then htop; fi; exec "${SHELL:-bash}" -l'
-}
+layout() { "$FRIDAY_ROOT/bin/friday-layout" "$(t display -p '#{socket_path}')" "$@"; }
 
 # Claude's pane right of the editor $1. The rest: tmux options and command.
 open_agent() {
     local editor="$1"
     shift
-    t split-window -h -l "$agent_width" -P -F '#{pane_id}' -t "$editor" -c "$project_dir" \
+    t split-window -h -l "$(t show -gv @friday_agent_width)" -P -F '#{pane_id}' -t "$editor" -c "$project_dir" \
         -e "FRIDAY_ROOT=$FRIDAY_ROOT" "$@"
 }
 
-# Title bars, then focus the editor. Args: editor terminal [agent].
-label_panes() {
+# Records and labels the panes, adds the terminal, focuses the editor. Args: editor [agent].
+finish_session() {
+    t set-option -t "$session" @friday_editor_pane "$1"
+    t set-option -t "$session" @friday_nvim_socket "$nvim_socket"
     t set-option -p -t "$1" @friday_label "EDITOR"
-    t set-option -p -t "$2" @friday_label "TERMINAL"
-    if [[ -n ${3:-} ]]; then t set-option -p -t "$3" @friday_label "󰚩 F.R.I.D.A.Y."; fi
+    if [[ -n ${2:-} ]]; then
+        t set-option -t "$session" @friday_agent_pane "$2"
+        t set-option -p -t "$2" @friday_label "󰚩 F.R.I.D.A.Y."
+    fi
+    layout start "$1"
     t select-pane -t "$1"
 }
 
 start_editor_only_session() {
-    local editor
-    editor="$(open_editor)" # no FRIDAY_BRIDGE_SOCKET: friday.nvim stays off
-    label_panes "$editor" "$(open_terminal "$editor")"
+    finish_session "$(open_editor)" # no FRIDAY_BRIDGE_SOCKET: friday.nvim stays off
 }
 
 start_session() {
-    local editor terminal agent
+    local editor agent
     editor="$(open_editor -e "FRIDAY_BRIDGE_SOCKET=$editor_socket")" # retries until the Bridge is up
 
     # Inside the session, so it gets SIGHUP when the session ends.
@@ -186,8 +186,6 @@ start_session() {
         if [[ -s $ready_file ]]; then port="$(<"$ready_file")"; break; fi
         sleep 0.1
     done
-
-    terminal="$(open_terminal "$editor")"
 
     # Without TMUX, Claude Code keeps truecolor instead of 256 colors.
     local no_tmux=(env -u TMUX -u TMUX_PANE)
@@ -207,8 +205,7 @@ start_session() {
         agent="$(open_agent "$editor" -e "CLAUDE_CODE_SSE_PORT=$port" -e ENABLE_IDE_INTEGRATION=true \
             -e FORCE_CODE_TERMINAL=true -- "${no_tmux[@]}" claude "${claude_args[@]}")"
     fi
-    t set-option -t "$session" @friday_agent_pane "$agent" # for Neovim's send keys
-    label_panes "$editor" "$terminal" "$agent"
+    finish_session "$editor" "$agent"
 }
 
 if ! t has-session -t "=$session" 2>/dev/null; then
@@ -219,6 +216,7 @@ if ! t has-session -t "=$session" 2>/dev/null; then
     fi
 else
     t source-file "$tmux_conf" # the server may have an older config
+    t set-option -g @friday_root "$FRIDAY_ROOT"
 fi
 
 if [[ $detach -eq 1 ]]; then

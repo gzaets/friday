@@ -8,7 +8,7 @@ local art = [[
 ╚═╝     ╚═╝╚═╝  ╚═╝╚═╝╚═╝╚═╝╚═════╝ ╚═╝╚═╝  ╚═╝╚═╝   ╚═╝   ╚═╝]]
 
 local lines = vim.split(art, "\n")
-vim.list_extend(lines, { "", "I D E", "", "Powered by Engineers, for Engineers" })
+vim.list_extend(lines, { "", "I D E" })
 
 -- Each line is centered alone: pad all to one width (in columns, not bytes).
 local width = 0
@@ -24,11 +24,16 @@ end
 return {
   {
     "folke/snacks.nvim",
-    opts = {
-      dashboard = {
-        preset = { header = table.concat(lines, "\n") },
-      },
-    },
+    opts = function(_, opts)
+      opts.dashboard.preset.header = table.concat(lines, "\n")
+      -- stylua: ignore
+      opts.dashboard.preset.keys = { -- replaces LazyVim's list
+        { icon = " ", key = "f", desc = "Find File", action = ":lua Snacks.dashboard.pick('files')" },
+        { icon = " ", key = "n", desc = "New File", action = ":ene | startinsert" },
+        { icon = " ", key = "g", desc = "Find Text", action = ":lua Snacks.dashboard.pick('live_grep')" },
+        { icon = " ", key = "c", desc = "Config", action = ":lua Snacks.dashboard.pick('files', {cwd = vim.fn.stdpath('config')})" },
+      }
+    end,
     init = function()
       -- Gruvbox orange; a color scheme load resets it.
       vim.api.nvim_create_autocmd("ColorScheme", {

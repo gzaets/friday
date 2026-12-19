@@ -241,6 +241,7 @@ function M.open(params, reply)
   end
   vim.notify(message)
   refresh_status()
+  require("friday.layout").run("reveal", "editor") -- if hidden, or the review goes unseen
 end
 
 -- close_tab: Claude is done with a diff. It doesn't read the answer.
