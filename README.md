@@ -54,4 +54,4 @@ Reviews need Claude in its default "manual" permission mode (`Shift+Tab` in Clau
 
 ## License
 
-MIT
+Copyright (C) 2026 gzaets. [GPL-3.0-or-later](LICENSE): you may use, change and share Friday, but shared changes must stay GPL with their source available.
