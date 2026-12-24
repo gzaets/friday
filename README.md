@@ -31,7 +31,7 @@ bin/friday -l [project-dir]  # show the Bridge's log
 bin/friday --list            # list running sessions
 ```
 
-Friday uses its own tmux server and Neovim config (`~/.config/friday`, linked to `nvim/` on first run). Your own tmux and `~/.config/nvim` are untouched. Theme is linked into `~/.claude/themes/`.
+Friday uses its own tmux server and Neovim config (`~/.config/friday`, linked to `nvim/` on first run). Your own tmux and `~/.config/nvim` are untouched. Claude's theme is `~/.claude/themes/friday.json`, rewritten when you change palette.
 
 | Key | |
 |---|---|
@@ -47,8 +47,11 @@ Friday uses its own tmux server and Neovim config (`~/.config/friday`, linked to
 | `:w` / `Space a d` | accept / reject a proposed edit |
 | `Ctrl+Space` | show completions (nothing pops up on its own) |
 | `K` / `Ctrl+k` | docs for the name under the cursor / the call you're typing |
+| `Space u P` | pick a color palette: Friday, Dark, Light, High Contrast Black, Cyberpunk, Catppuccin Mocha, Gruvbox Light |
 
 Panes keep their proportions when the window resizes; windows under 120 columns start with just the editor. Change the sizes in [tmux/friday.tmux.conf](tmux/friday.tmux.conf).
+
+A palette recolors the editor, tmux bars, borders, every pane's colors and Claude at once, and every Friday remembers it. Add your own in [nvim/lua/friday/theme.lua](nvim/lua/friday/theme.lua).
 
 Reviews need Claude in its default "manual" permission mode (`Shift+Tab` in Claude's pane cycles modes). Friday's personality is in [persona/friday.md](persona/friday.md).
 

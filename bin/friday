@@ -27,6 +27,7 @@ Options:
 
 Inside Friday:
   Alt+1/2/3/4    hide or bring back the file tree / editor / Claude / terminal
+  Space u P      pick a color palette (or :FridayTheme NAME)
   Ctrl-b d       detach: leave Friday running, come back with `friday`
   Ctrl-b q       shut this project's Friday down (same as --kill)
 EOF
@@ -111,14 +112,14 @@ elif [[ "$(readlink -f "$link")" != "$FRIDAY_ROOT/nvim" ]]; then
     exit 1
 fi
 
-# Claude Code reads custom themes only from its own folder.
-claude_themes="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/themes"
-theme_link="$claude_themes/friday.json"
-if [[ ! -e $theme_link && ! -L $theme_link ]]; then
-    mkdir -p "$claude_themes"
-    ln -s "$FRIDAY_ROOT/claude/themes/friday.json" "$theme_link"
-    echo "friday: linked $theme_link -> $FRIDAY_ROOT/claude/themes/friday.json"
+# Claude Code reads custom themes only from its own folder. Neovim rewrites it per palette.
+claude_theme="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/themes/friday.json"
+if [[ ! -e $claude_theme ]]; then
+    mkdir -p "$(dirname "$claude_theme")"
+    rm -f "$claude_theme" # a broken link from an older Friday
+    cp "$FRIDAY_ROOT/claude/themes/friday.json" "$claude_theme"
 fi
+palette="${XDG_STATE_HOME:-$HOME/.local/state}/friday/theme.tmux" # written by Neovim
 
 if [[ $editor_only -eq 0 ]]; then
     bridge=""
@@ -218,6 +219,7 @@ else
     t source-file "$tmux_conf" # the server may have an older config
     t set-option -g @friday_root "$FRIDAY_ROOT"
 fi
+[[ -f $palette ]] && t source-file "$palette"
 
 if [[ $detach -eq 1 ]]; then
     echo "friday: session $session is running (attach with: friday $mode_flag$project_dir)"

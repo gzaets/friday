@@ -6,7 +6,6 @@ local state = {
   clients = 0, -- Claude Code connections
 }
 
-local colors = { ok = "#b8bb26", waiting = "#fabd2f", offline = "#fb4934", review = "#fe8019" } -- gruvbox
 local labels = { ok = "Friday", waiting = "Friday: waiting for Claude", offline = "Friday: offline" }
 
 -- Only in Neovims started by `friday`.
@@ -42,7 +41,9 @@ function M.text()
 end
 
 function M.color()
-  return { fg = reviews() > 0 and colors.review or colors[connection()] }
+  local p = require("friday.theme").palette()
+  local colors = { ok = p.ansi[10], waiting = p.ansi[11], offline = p.ansi[9] }
+  return { fg = reviews() > 0 and p.accent or colors[connection()] }
 end
 
 -- Redraw now, not at lualine's next tick.

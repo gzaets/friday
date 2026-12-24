@@ -1,4 +1,4 @@
--- Friday's logo on the start screen.
+-- Friday's logo on the start screen, in the palette's accent (lua/friday/theme.lua).
 local art = [[
 ███████╗   ██████╗    ██╗   ██████╗     █████╗    ██╗   ██╗
 ██╔════╝   ██╔══██╗   ██║   ██╔══██╗   ██╔══██╗   ╚██╗ ██╔╝
@@ -37,15 +37,6 @@ return {
         { section = "header" },
         { section = "keys", gap = 1, padding = 1 },
       }
-    end,
-    init = function()
-      -- Gruvbox orange; a color scheme load resets it.
-      vim.api.nvim_create_autocmd("ColorScheme", {
-        group = vim.api.nvim_create_augroup("friday_dashboard", { clear = true }),
-        callback = function()
-          vim.api.nvim_set_hl(0, "SnacksDashboardHeader", { fg = "#fe8019", bold = true })
-        end,
-      })
     end,
   },
 }

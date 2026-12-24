@@ -8,8 +8,19 @@ except ValueError:
     data = {}
 model = (data.get("model") or {}).get("display_name") or "?"
 used = (data.get("context_window") or {}).get("used_percentage")
-orange, grey, reset = "\033[1;38;2;254;128;25m", "\033[38;2;146;131;116m", "\033[0m"
-parts = [orange + "\U000f06a9 F.R.I.D.A.Y." + reset, model]
+import os
+def color(hex_, default):  # "#rrggbb" to a 24-bit terminal color
+    hex_ = hex_ if isinstance(hex_, str) and len(hex_) == 7 else default
+    return "\033[38;2;%d;%d;%dm" % tuple(int(hex_[i:i + 2], 16) for i in (1, 3, 5))
+try:  # the palette Neovim last wrote (lua/friday/theme.lua)
+    path = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "themes", "friday.json")
+    with open(path) as f:
+        theme = json.load(f).get("overrides") or {}
+except (OSError, ValueError, AttributeError):
+    theme = {}
+accent = "\033[1m" + color(theme.get("claude"), "#fe8019")
+grey, reset = color(theme.get("inactive"), "#928374"), "\033[0m"
+parts = [accent + "\U000f06a9 F.R.I.D.A.Y." + reset, model]
 if used is not None:
     parts.append("context %d%%" % used)
 print((grey + " · " + reset).join(parts))

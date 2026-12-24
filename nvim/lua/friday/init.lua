@@ -2,6 +2,7 @@
 local M = {}
 
 function M.setup()
+  require("friday.theme").setup() -- palettes work in any Friday Neovim
   local socket = vim.env.FRIDAY_BRIDGE_SOCKET
   if not socket or socket == "" then
     return
