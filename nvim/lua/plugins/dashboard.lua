@@ -33,6 +33,10 @@ return {
         { icon = " ", key = "g", desc = "Find Text", action = ":lua Snacks.dashboard.pick('live_grep')" },
         { icon = " ", key = "c", desc = "Config", action = ":lua Snacks.dashboard.pick('files', {cwd = vim.fn.stdpath('config')})" },
       }
+      opts.dashboard.sections = { -- the default, minus the plugin load-time line
+        { section = "header" },
+        { section = "keys", gap = 1, padding = 1 },
+      }
     end,
     init = function()
       -- Gruvbox orange; a color scheme load resets it.
