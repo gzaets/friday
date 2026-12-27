@@ -47,6 +47,7 @@ Friday uses its own tmux server and Neovim config (`~/.config/friday`, linked to
 | `:w` / `Space a d` | accept / reject a proposed edit |
 | `Ctrl+Space` | show completions (nothing pops up on its own) |
 | `K` / `Ctrl+k` | docs for the name under the cursor / the call you're typing |
+| `Space c h` | C/C++: switch header ⇄ source; creates the missing one and adds stubs for what the header declares |
 | `Space u P` | pick a color palette: Friday, Dark, Light, High Contrast Black, Cyberpunk, Catppuccin Mocha, Gruvbox Light |
 
 Panes keep their proportions when the window resizes; windows under 120 columns start with just the editor. Change the sizes in [tmux/friday.tmux.conf](tmux/friday.tmux.conf).
