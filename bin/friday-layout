@@ -2,7 +2,7 @@
 # friday-layout: hide, show and size Friday's panes. Run by tmux keys and bin/friday.
 #
 #   friday-layout SOCKET toggle|show|reveal PART TARGET   PART: tree editor agent terminal
-#   friday-layout SOCKET start|rescale|reset TARGET        TARGET: any pane or window of the session
+#   friday-layout SOCKET split|start|rescale|reset TARGET  TARGET: any pane or window of the session
 #
 # Hidden panes wait in background windows, still running. Prints nothing: tmux would show it.
 set -uo pipefail
@@ -110,7 +110,30 @@ tree() {
         --remote-expr "v:lua.require'friday.layout'.toggle_tree($open_only)"
 }
 
+# Alt+5: a second file beside the first, in Claude's place; again puts Claude back.
+split() {
+    local id agent nvim_socket result
+    id="$(bring_back editor)" || return
+    t select-pane -t "$id"
+    nvim_socket="$(option @friday_nvim_socket)"
+    [[ -S $nvim_socket ]] || return
+    result="$(timeout 2 nvim --server "$nvim_socket" \
+        --remote-expr "v:lua.require'friday.layout'.toggle_split()" 2>&1)"
+    case $result in
+        1)  if agent="$(shown agent)"; then
+                hide "$agent"
+                t set-option -t "$session" @friday_split_hid_agent 1
+                rescale
+            fi ;;
+        0)  if [[ -n $(option @friday_split_hid_agent) ]]; then
+                t set-option -u -t "$session" @friday_split_hid_agent
+                [[ -n $(pane agent) ]] && bring_back agent
+            fi ;;
+    esac
+}
+
 case $action in
+    split) split ;;
     toggle)
         if [[ $part == tree ]]; then tree
         elif id="$(shown "$part")"; then hide "$id"; rescale

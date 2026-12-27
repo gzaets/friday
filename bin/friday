@@ -27,6 +27,8 @@ Options:
 
 Inside Friday:
   Alt+1/2/3/4    hide or bring back the file tree / editor / Claude / terminal
+  Alt+5          swap Claude for a second file, side by side; again to swap back
+  Ctrl+Tab       next open file (Ctrl+Shift+Tab: previous)
   Space u P      pick a color palette (or :FridayTheme NAME)
   Ctrl-b d       detach: leave Friday running, come back with `friday`
   Ctrl-b q       shut this project's Friday down (same as --kill)

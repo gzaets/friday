@@ -37,6 +37,9 @@ Friday uses its own tmux server and Neovim config (`~/.config/friday`, linked to
 |---|---|
 | `Alt+h/j/k/l` | move between panes |
 | `Alt+1` / `2` / `3` / `4` | hide or bring back the file tree / editor / Claude / terminal (hidden panes keep running) |
+| `Alt+5` | swap Claude for a second file, side by side; again to swap back (`Ctrl+h/l` moves between the two) |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | next / previous open file, in normal mode (so are `Tab` / `Shift+Tab`) |
+| `Alt+o` | jump forward after `Ctrl+o` (`Ctrl+i` is the same key as Tab in a terminal) |
 | `Alt+=` | bring every pane back at default sizes |
 | `Alt+Shift+h/j/k/l` | resize the current pane (or drag a border with the mouse) |
 | `Ctrl-b d` | detach; `friday` brings it back |
